@@ -3,8 +3,9 @@ import type { Opportunity } from "./types";
 
 const HEADER = [
   "Title", "NAICS", "Notice Type", "Solicitation #", "Dept", "Office",
-  "Posted", "Due", "Set-Aside", "Status", "Link", "Awardee",
+  "Posted", "Due", "Set-Aside", "Status", "Link", "Awardee", "Notice ID", "Logged At",
 ];
+const NOTICE_ID_COL = "M"; // 0-indexed col 12 — keep in sync with HEADER order above
 
 const SHEET_TAB = "Sheet1";
 
@@ -32,21 +33,35 @@ async function accessToken(): Promise<string> {
   return token.token;
 }
 
-function opportunityRow(o: Opportunity): (string | number)[] {
+function opportunityRow(o: Opportunity, loggedAt: string): (string | number)[] {
   return [
     o.title, o.naics ?? "", o.noticeType, o.solicitationNumber ?? "", o.dept ?? "", o.office ?? "",
     o.publishDate.slice(0, 10), o.responseDate ? o.responseDate.slice(0, 10) : "",
-    o.setAside ?? "", o.status, o.link, o.awardee ?? "",
+    o.setAside ?? "", o.status, o.link, o.awardee ?? "", o.id, loggedAt,
   ];
+}
+
+/** Every Notice ID already present in the sheet, so a caller can never
+ * duplicate a row regardless of what it already believes is "new" — this
+ * is the sheet's own source of truth, not a trust-the-caller contract. */
+async function existingNoticeIds(base: string, token: string): Promise<Set<string>> {
+  const res = await fetch(`${base}/${SHEET_TAB}!${NOTICE_ID_COL}2:${NOTICE_ID_COL}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) throw new Error(`Google Sheets ${res.status}: ${await res.text().catch(() => "")}`);
+  const data = (await res.json()) as { values?: string[][] };
+  return new Set((data.values ?? []).map((row) => row[0]).filter(Boolean));
 }
 
 /** Appends newly-discovered opportunities as rows — this is a running log,
  * not a mirror of the DB, so it only ever grows. Writes the header row
- * first if the sheet looks empty. No-ops if Sheets isn't configured, so
- * this stays optional rather than breaking a sync that doesn't need it. */
-export async function appendNewOpportunitiesToSheet(newOpportunities: Opportunity[]): Promise<void> {
+ * first if the sheet looks empty, and always re-checks the sheet's own
+ * Notice ID column before appending so nothing gets logged twice no
+ * matter which code path called this. No-ops if Sheets isn't configured,
+ * so this stays optional rather than breaking a sync that doesn't need it. */
+export async function appendNewOpportunitiesToSheet(candidates: Opportunity[]): Promise<void> {
   const sheetId = process.env.GOOGLE_SHEET_ID;
-  if (!sheetId || newOpportunities.length === 0) return;
+  if (!sheetId || candidates.length === 0) return;
 
   const token = await accessToken();
   const base = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values`;
@@ -66,12 +81,17 @@ export async function appendNewOpportunitiesToSheet(newOpportunities: Opportunit
     });
   }
 
+  const already = await existingNoticeIds(base, token);
+  const toAppend = candidates.filter((o) => !already.has(o.id));
+  if (toAppend.length === 0) return;
+
+  const loggedAt = new Date().toISOString();
   const appendRes = await fetch(
     `${base}/${SHEET_TAB}!A1:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
     {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
-      body: JSON.stringify({ values: newOpportunities.map(opportunityRow) }),
+      body: JSON.stringify({ values: toAppend.map((o) => opportunityRow(o, loggedAt)) }),
     },
   );
   if (!appendRes.ok) {
