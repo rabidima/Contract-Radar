@@ -420,7 +420,7 @@ function TopAwardeesSection({ awardees, loading }: { awardees: TopAwardee[]; loa
         aria-expanded={open}
       >
         <div>
-          <h2 className="font-display text-lg text-fg">Top 30 prime awardees, all time</h2>
+          <h2 className="font-display text-lg text-fg">Top 100 prime awardees, all time</h2>
           <p className="mt-1 text-xs text-muted">
             Who&apos;s actually winning in the categories we watch, ranked by total federal contract dollars —
             sourced from USASpending.gov&apos;s full award history, not just what our own SAM.gov sync has caught

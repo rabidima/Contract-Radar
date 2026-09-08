@@ -78,7 +78,7 @@ export const fetchTopAwardees = createServerFn({ method: "GET" }).handler(
       from prime_awardees
       group by key
       order by total_amount desc
-      limit 30
+      limit 100
     `);
     return rows.map((r) => ({
       key: r.key,
