@@ -261,6 +261,8 @@ function ContractRadar() {
         ))}
       </div>
 
+      <TopAwardeesSection awardees={topAwardeesQuery.data ?? []} loading={topAwardeesQuery.isLoading} />
+
       {opportunitiesQuery.isLoading ? (
         <p className="mt-8 text-sm text-subtle">Loading…</p>
       ) : (
@@ -292,8 +294,6 @@ function ContractRadar() {
               </div>
             </section>
           )}
-
-          <TopAwardeesSection awardees={topAwardeesQuery.data ?? []} loading={topAwardeesQuery.isLoading} />
         </>
       )}
 
