@@ -2,6 +2,7 @@ import { query } from "@/lib/db";
 import { fetchSamOpportunities } from "./sam-sync";
 import { appendNewOpportunitiesToSheet } from "./sheets";
 import type { Opportunity } from "./types";
+import { fetchTopRecipientsForNaics } from "./usaspending";
 
 function mmddyyyy(d: Date): string {
   const mm = String(d.getMonth() + 1).padStart(2, "0");
@@ -21,6 +22,36 @@ export class SyncCooldownError extends Error {
     const mins = Math.ceil((retryAt.getTime() - Date.now()) / 60_000);
     super(`Synced recently — try again in about ${mins} minute${mins === 1 ? "" : "s"} to avoid hitting SAM.gov's rate limit.`);
     this.name = "SyncCooldownError";
+  }
+}
+
+/**
+ * Refreshes the all-time "top prime awardees" cache from USASpending.gov,
+ * one NAICS code at a time. Unlike api.sam.gov this API has no daily quota,
+ * so it isn't gated by the cooldown above — but "all time" totals barely
+ * move day to day, so there's no reason to call it more than once per sync.
+ */
+async function syncPrimeAwardees(naicsCodes: string[]): Promise<void> {
+  for (const naics of naicsCodes) {
+    let recipients: Awaited<ReturnType<typeof fetchTopRecipientsForNaics>>;
+    try {
+      recipients = await fetchTopRecipientsForNaics(naics, 25);
+    } catch (err) {
+      console.error(`[sync] USASpending fetch failed for NAICS ${naics}:`, err);
+      continue;
+    }
+    await query("delete from prime_awardees where naics = $1", [naics]);
+    for (const r of recipients) {
+      const key = r.uei ?? r.name.trim().toUpperCase();
+      await query(
+        `insert into prime_awardees (naics, recipient_key, name, uei, recipient_id, amount, updated_at)
+         values ($1,$2,$3,$4,$5,$6, now())
+         on conflict (naics, recipient_key) do update set
+           name = excluded.name, uei = excluded.uei, recipient_id = excluded.recipient_id,
+           amount = excluded.amount, updated_at = now()`,
+        [naics, key, r.name, r.uei, r.recipientId, r.amount],
+      );
+    }
   }
 }
 
@@ -113,6 +144,14 @@ export async function performSync(): Promise<{ open: number; awarded: number; ma
       // the Sheet is a convenience export, so log and move on rather
       // than failing the whole sync over a Sheets hiccup.
       console.error("[sync] Sheets export failed:", err);
+    }
+  }
+
+  if (naicsCodes.length > 0) {
+    try {
+      await syncPrimeAwardees(naicsCodes);
+    } catch (err) {
+      console.error("[sync] Prime awardees refresh failed:", err);
     }
   }
 

@@ -27,9 +27,13 @@ export interface TopAwardee {
   key: string;
   name: string;
   uei: string | null;
-  awardCount: number;
   naicsCodes: string[];
-  mostRecent: { title: string; date: string; link: string };
+  /** Total federal contract dollars awarded to this recipient, all time,
+   * across our watched NAICS codes (source: USASpending.gov award history —
+   * not limited to SAM.gov's ~1-year opportunity search window). */
+  totalAwarded: number;
+  /** Link to the recipient's USASpending.gov profile, when known. */
+  profileUrl: string | null;
 }
 
 export interface WatchlistItem {

@@ -54,46 +54,39 @@ type TopAwardeeRow = {
   key: string;
   name: string;
   uei: string | null;
-  award_count: number;
+  recipient_id: string | null;
   naics_codes: string[];
-  recent_title: string;
-  recent_date: Date;
-  recent_link: string;
+  total_amount: string;
 };
 
-/** Companies that have won awards in our watched NAICS codes, ranked by
- * award count — every row in `opportunities` already comes from a
- * watched-code search, so no extra filtering is needed. Grouped by UEI
- * when SAM.gov provided one (stable across "Inc" vs "Inc." formatting),
- * falling back to the normalized name otherwise. */
+/** Top 10 prime awardees, all time, across our watched NAICS codes —
+ * sourced from the `prime_awardees` cache (refreshed daily from
+ * USASpending.gov's award history by `performSync`), not from our own
+ * ~1-year SAM.gov opportunity sync. Grouped by UEI when known (stable
+ * across "Inc" vs "Inc." formatting), falling back to the normalized name
+ * otherwise. */
 export const fetchTopAwardees = createServerFn({ method: "GET" }).handler(
   async (): Promise<TopAwardee[]> => {
     const rows = await query<TopAwardeeRow>(`
       select
-        key,
-        (array_agg(awardee order by publish_date desc))[1] as name,
-        (array_agg(awardee_uei order by publish_date desc))[1] as uei,
-        count(*)::int as award_count,
-        array_agg(distinct naics) filter (where naics is not null) as naics_codes,
-        (array_agg(title order by publish_date desc))[1] as recent_title,
-        (array_agg(publish_date order by publish_date desc))[1] as recent_date,
-        (array_agg(link order by publish_date desc))[1] as recent_link
-      from (
-        select *, coalesce(nullif(trim(awardee_uei), ''), upper(trim(awardee))) as key
-        from opportunities
-        where status = 'awarded' and awardee is not null and trim(awardee) <> ''
-      ) t
+        coalesce(uei, upper(trim(name))) as key,
+        (array_agg(name order by amount desc))[1] as name,
+        (array_agg(uei order by amount desc))[1] as uei,
+        (array_agg(recipient_id order by amount desc))[1] as recipient_id,
+        array_agg(distinct naics) as naics_codes,
+        sum(amount) as total_amount
+      from prime_awardees
       group by key
-      order by award_count desc, recent_date desc
-      limit 25
+      order by total_amount desc
+      limit 10
     `);
     return rows.map((r) => ({
       key: r.key,
       name: r.name,
       uei: r.uei,
-      awardCount: r.award_count,
       naicsCodes: r.naics_codes ?? [],
-      mostRecent: { title: r.recent_title, date: r.recent_date.toISOString(), link: r.recent_link },
+      totalAwarded: Number(r.total_amount),
+      profileUrl: r.recipient_id ? `https://www.usaspending.gov/recipient/${r.recipient_id}/latest` : null,
     }));
   },
 );
