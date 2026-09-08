@@ -78,8 +78,8 @@ export async function performSync(): Promise<{ open: number; awarded: number; ma
       const [{ inserted }] = await query<{ inserted: boolean }>(
         `insert into opportunities
            (id, title, naics, notice_type, solicitation_number, dept, office,
-            publish_date, response_date, set_aside, status, link, awardee, updated_at)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13, now())
+            publish_date, response_date, set_aside, status, link, awardee, awardee_uei, updated_at)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14, now())
          on conflict (id) do update set
            title = excluded.title,
            naics = excluded.naics,
@@ -93,11 +93,12 @@ export async function performSync(): Promise<{ open: number; awarded: number; ma
            status = excluded.status,
            link = excluded.link,
            awardee = excluded.awardee,
+           awardee_uei = excluded.awardee_uei,
            updated_at = now()
          returning (xmax = 0) as inserted`,
         [
           o.id, o.title, o.naics, o.noticeType, o.solicitationNumber, o.dept, o.office,
-          o.publishDate, o.responseDate, o.setAside, o.status, o.link, o.awardee,
+          o.publishDate, o.responseDate, o.setAside, o.status, o.link, o.awardee, o.awardeeUei,
         ],
       );
       if (inserted) newlyDiscovered.push(o);

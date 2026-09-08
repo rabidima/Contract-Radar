@@ -10,12 +10,13 @@ import {
   addWatchlistItem,
   fetchOpportunities,
   fetchSyncMeta,
+  fetchTopAwardees,
   fetchWatchlist,
   removeWatchlistItem,
   runSyncNow,
 } from "@/lib/opportunities/server-store";
-import { NAICS_CODES } from "@/lib/opportunities/naics-codes";
-import type { Opportunity, WatchlistItem } from "@/lib/opportunities/types";
+import { NAICS_BY_CODE, NAICS_CODES } from "@/lib/opportunities/naics-codes";
+import type { Opportunity, TopAwardee, WatchlistItem } from "@/lib/opportunities/types";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/")({ component: ContractRadar });
@@ -96,11 +97,16 @@ function ContractRadar() {
     queryKey: ["syncMeta"],
     queryFn: () => fetchSyncMeta(),
   });
+  const topAwardeesQuery = useQuery({
+    queryKey: ["topAwardees"],
+    queryFn: () => fetchTopAwardees(),
+  });
 
   const invalidateAll = () => {
     void queryClient.invalidateQueries({ queryKey: ["opportunities"] });
     void queryClient.invalidateQueries({ queryKey: ["watchlist"] });
     void queryClient.invalidateQueries({ queryKey: ["syncMeta"] });
+    void queryClient.invalidateQueries({ queryKey: ["topAwardees"] });
   };
 
   const addMutation = useMutation({
@@ -286,6 +292,8 @@ function ContractRadar() {
               </div>
             </section>
           )}
+
+          <TopAwardeesSection awardees={topAwardeesQuery.data ?? []} loading={topAwardeesQuery.isLoading} />
         </>
       )}
 
@@ -390,6 +398,50 @@ function EmptyState({ text }: { text: string }) {
     <div className="rounded-xl border border-dashed border-border-strong px-4 py-10 text-center text-sm text-subtle">
       {text}
     </div>
+  );
+}
+
+function TopAwardeesSection({ awardees, loading }: { awardees: TopAwardee[]; loading: boolean }) {
+  return (
+    <section className="mt-8">
+      <h2 className="font-display text-lg text-fg">Top prime awardees</h2>
+      <p className="mt-1 text-xs text-muted">
+        Who&apos;s actually winning in the categories we watch, ranked by award count. SAM.gov&apos;s public data
+        doesn&apos;t include contact emails for awardees — that has to be found separately (their own site, or a
+        paid enrichment tool), this is who to go looking for.
+      </p>
+      {loading ? (
+        <p className="mt-3 text-sm text-subtle">Loading…</p>
+      ) : awardees.length === 0 ? (
+        <div className="mt-3">
+          <EmptyState text="No awards logged yet for the categories we watch." />
+        </div>
+      ) : (
+        <ul className="mt-3 divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
+          {awardees.map((a) => (
+            <li key={a.key} className="flex flex-wrap items-center gap-3 p-3.5">
+              <span className="w-8 shrink-0 font-mono text-sm tabular text-subtle">×{a.awardCount}</span>
+              <div className="min-w-0 flex-1">
+                <p className="font-medium text-fg">{a.name}</p>
+                <p className="mt-0.5 text-xs text-muted">
+                  {a.naicsCodes.map((code) => NAICS_BY_CODE[code] ?? code).join(" · ")}
+                  {a.uei ? <span className="ml-1.5 font-mono text-[11px]">UEI {a.uei}</span> : null}
+                </p>
+              </div>
+              <a
+                href={a.mostRecent.link}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="shrink-0 text-right text-xs text-accent hover:underline"
+              >
+                {a.mostRecent.title.length > 40 ? `${a.mostRecent.title.slice(0, 40)}…` : a.mostRecent.title}
+                <span className="block text-subtle">{fmtDate(a.mostRecent.date)}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

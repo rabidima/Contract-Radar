@@ -19,7 +19,7 @@ export interface SamRawOpportunity {
   uiLink: string | null;
   award?: {
     amount?: string | null;
-    awardee?: { name?: string | null } | null;
+    awardee?: { name?: string | null; ueiSAM?: string | null } | null;
   } | null;
 }
 
@@ -61,6 +61,7 @@ export function mapSamOpportunity(raw: SamRawOpportunity): Opportunity {
     status: statusFor(raw.type),
     link: raw.uiLink ?? `https://sam.gov/workspace/contract/opp/${raw.noticeId}/view`,
     awardee: raw.award?.awardee?.name ?? null,
+    awardeeUei: raw.award?.awardee?.ueiSAM ?? null,
   };
 }
 

@@ -3,7 +3,7 @@ import { query, queryOne } from "@/lib/db";
 import { NAICS_BY_CODE } from "./naics-codes";
 import { performSync } from "./sync";
 import { uid } from "../utils";
-import type { Opportunity, SyncMeta, WatchlistItem } from "./types";
+import type { Opportunity, SyncMeta, TopAwardee, WatchlistItem } from "./types";
 
 type OpportunityRow = {
   id: string;
@@ -19,6 +19,7 @@ type OpportunityRow = {
   status: Opportunity["status"];
   link: string;
   awardee: string | null;
+  awardee_uei: string | null;
 };
 
 function rowToOpportunity(r: OpportunityRow): Opportunity {
@@ -36,15 +37,64 @@ function rowToOpportunity(r: OpportunityRow): Opportunity {
     status: r.status,
     link: r.link,
     awardee: r.awardee,
+    awardeeUei: r.awardee_uei,
   };
 }
 
 export const fetchOpportunities = createServerFn({ method: "GET" }).handler(
   async (): Promise<Opportunity[]> => {
     const rows = await query<OpportunityRow>(
-      "select id, title, naics, notice_type, solicitation_number, dept, office, publish_date, response_date, set_aside, status, link, awardee from opportunities order by publish_date desc",
+      "select id, title, naics, notice_type, solicitation_number, dept, office, publish_date, response_date, set_aside, status, link, awardee, awardee_uei from opportunities order by publish_date desc",
     );
     return rows.map(rowToOpportunity);
+  },
+);
+
+type TopAwardeeRow = {
+  key: string;
+  name: string;
+  uei: string | null;
+  award_count: number;
+  naics_codes: string[];
+  recent_title: string;
+  recent_date: Date;
+  recent_link: string;
+};
+
+/** Companies that have won awards in our watched NAICS codes, ranked by
+ * award count — every row in `opportunities` already comes from a
+ * watched-code search, so no extra filtering is needed. Grouped by UEI
+ * when SAM.gov provided one (stable across "Inc" vs "Inc." formatting),
+ * falling back to the normalized name otherwise. */
+export const fetchTopAwardees = createServerFn({ method: "GET" }).handler(
+  async (): Promise<TopAwardee[]> => {
+    const rows = await query<TopAwardeeRow>(`
+      select
+        key,
+        (array_agg(awardee order by publish_date desc))[1] as name,
+        (array_agg(awardee_uei order by publish_date desc))[1] as uei,
+        count(*)::int as award_count,
+        array_agg(distinct naics) filter (where naics is not null) as naics_codes,
+        (array_agg(title order by publish_date desc))[1] as recent_title,
+        (array_agg(publish_date order by publish_date desc))[1] as recent_date,
+        (array_agg(link order by publish_date desc))[1] as recent_link
+      from (
+        select *, coalesce(nullif(trim(awardee_uei), ''), upper(trim(awardee))) as key
+        from opportunities
+        where status = 'awarded' and awardee is not null and trim(awardee) <> ''
+      ) t
+      group by key
+      order by award_count desc, recent_date desc
+      limit 25
+    `);
+    return rows.map((r) => ({
+      key: r.key,
+      name: r.name,
+      uei: r.uei,
+      awardCount: r.award_count,
+      naicsCodes: r.naics_codes ?? [],
+      mostRecent: { title: r.recent_title, date: r.recent_date.toISOString(), link: r.recent_link },
+    }));
   },
 );
 
