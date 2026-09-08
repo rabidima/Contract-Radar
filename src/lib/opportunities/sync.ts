@@ -35,7 +35,11 @@ async function syncPrimeAwardees(naicsCodes: string[]): Promise<void> {
   for (const naics of naicsCodes) {
     let recipients: Awaited<ReturnType<typeof fetchTopRecipientsForNaics>>;
     try {
-      recipients = await fetchTopRecipientsForNaics(naics, 25);
+      // Fetch more than the 30 we ultimately show — the combined top-30
+      // across all watched codes can draw disproportionately from one
+      // code, so a shallow per-code fetch would risk dropping real
+      // top-30 entrants.
+      recipients = await fetchTopRecipientsForNaics(naics, 50);
     } catch (err) {
       console.error(`[sync] USASpending fetch failed for NAICS ${naics}:`, err);
       continue;

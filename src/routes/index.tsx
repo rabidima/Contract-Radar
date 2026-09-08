@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Command as CommandPrimitive } from "cmdk";
+import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -409,50 +410,67 @@ const moneyFormatter = new Intl.NumberFormat("en-US", {
 });
 
 function TopAwardeesSection({ awardees, loading }: { awardees: TopAwardee[]; loading: boolean }) {
+  const [open, setOpen] = useState(false);
   return (
-    <section className="mt-8">
-      <h2 className="font-display text-lg text-fg">Top 10 prime awardees, all time</h2>
-      <p className="mt-1 text-xs text-muted">
-        Who&apos;s actually winning in the categories we watch, ranked by total federal contract dollars — sourced
-        from USASpending.gov&apos;s full award history, not just what our own SAM.gov sync has caught in the last
-        year. Neither source includes contact emails for awardees — that has to be found separately (their own
-        site, or a paid enrichment tool), this is who to go looking for.
-      </p>
-      {loading ? (
-        <p className="mt-3 text-sm text-subtle">Loading…</p>
-      ) : awardees.length === 0 ? (
-        <div className="mt-3">
-          <EmptyState text="No award history found yet for the categories we watch." />
+    <section className="mt-8 overflow-hidden rounded-xl border border-border bg-surface">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center justify-between gap-3 p-4 text-left"
+        aria-expanded={open}
+      >
+        <div>
+          <h2 className="font-display text-lg text-fg">Top 30 prime awardees, all time</h2>
+          <p className="mt-1 text-xs text-muted">
+            Who&apos;s actually winning in the categories we watch, ranked by total federal contract dollars —
+            sourced from USASpending.gov&apos;s full award history, not just what our own SAM.gov sync has caught
+            in the last year. Neither source includes contact emails for awardees — that has to be found
+            separately (their own site, or a paid enrichment tool), this is who to go looking for.
+          </p>
         </div>
-      ) : (
-        <ul className="mt-3 divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">
-          {awardees.map((a, i) => (
-            <li key={a.key} className="flex flex-wrap items-center gap-3 p-3.5">
-              <span className="w-6 shrink-0 font-mono text-sm tabular text-subtle">{i + 1}</span>
-              <div className="min-w-0 flex-1">
-                <p className="font-medium text-fg">{a.name}</p>
-                <p className="mt-0.5 text-xs text-muted">
-                  {a.naicsCodes.map((code) => NAICS_BY_CODE[code] ?? code).join(" · ")}
-                  {a.uei ? <span className="ml-1.5 font-mono text-[11px]">UEI {a.uei}</span> : null}
-                </p>
-              </div>
-              <div className="shrink-0 text-right text-xs">
-                <p className="font-mono text-sm tabular text-fg">{moneyFormatter.format(a.totalAwarded)}</p>
-                {a.profileUrl ? (
-                  <a
-                    href={a.profileUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-accent hover:underline"
-                  >
-                    USASpending profile →
-                  </a>
-                ) : null}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+        <ChevronDown
+          className={cn("h-5 w-5 shrink-0 text-subtle transition-transform", open && "rotate-180")}
+        />
+      </button>
+      {open ? (
+        <div className="border-t border-border">
+          {loading ? (
+            <p className="p-4 text-sm text-subtle">Loading…</p>
+          ) : awardees.length === 0 ? (
+            <div className="p-4">
+              <EmptyState text="No award history found yet for the categories we watch." />
+            </div>
+          ) : (
+            <ul className="divide-y divide-border">
+              {awardees.map((a, i) => (
+                <li key={a.key} className="flex flex-wrap items-center gap-3 p-3.5">
+                  <span className="w-6 shrink-0 font-mono text-sm tabular text-subtle">{i + 1}</span>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium text-fg">{a.name}</p>
+                    <p className="mt-0.5 text-xs text-muted">
+                      {a.naicsCodes.map((code) => NAICS_BY_CODE[code] ?? code).join(" · ")}
+                      {a.uei ? <span className="ml-1.5 font-mono text-[11px]">UEI {a.uei}</span> : null}
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-right text-xs">
+                    <p className="font-mono text-sm tabular text-fg">{moneyFormatter.format(a.totalAwarded)}</p>
+                    {a.profileUrl ? (
+                      <a
+                        href={a.profileUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-accent hover:underline"
+                      >
+                        USASpending profile →
+                      </a>
+                    ) : null}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : null}
     </section>
   );
 }
